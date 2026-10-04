@@ -73,6 +73,7 @@ public class SecurityConfig {
                                 "/api/discounts/**",
                                 "/api/newsletter/**",
                                 "/api/tracking/**",
+                                "/api/health",
                                 "/api/payments/webhook/safepay",
                                 "/error"
                         ).permitAll()
