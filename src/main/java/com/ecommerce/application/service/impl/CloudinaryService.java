@@ -3,7 +3,10 @@ package com.ecommerce.application.service.impl;
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
 import com.ecommerce.application.dto.response.ImageUploadResponse;
+import com.ecommerce.application.monitoring.EcommerceMetrics;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -11,11 +14,15 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.util.*;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CloudinaryService {
 
     private final Cloudinary cloudinary;
+
+    @Autowired(required = false)
+    private EcommerceMetrics ecommerceMetrics;
 
     @Value("${image.max-size:10485760}")
     private Long maxFileSize;
@@ -74,7 +81,10 @@ public class CloudinaryService {
             Map result = cloudinary.uploader().destroy(publicId, ObjectUtils.emptyMap());
             return "ok".equals(result.get("result"));
         } catch (Exception e) {
-            System.err.println("Error deleting image: " + e.getMessage());
+            log.error("Error deleting Cloudinary image {}: {}", imageUrl, e.getMessage(), e);
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordExternalError("cloudinary");
+            }
             return false;
         }
     }
@@ -90,7 +100,10 @@ public class CloudinaryService {
         try {
             cloudinary.api().deleteResourcesByPrefix(folder + "/" + entityId + "/", ObjectUtils.emptyMap());
         } catch (Exception e) {
-            System.err.println("Error deleting folder: " + e.getMessage());
+            log.error("Error deleting Cloudinary folder {}/{}: {}", folder, entityId, e.getMessage(), e);
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordExternalError("cloudinary");
+            }
         }
     }
 

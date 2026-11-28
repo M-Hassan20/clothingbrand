@@ -3,16 +3,20 @@ package com.ecommerce.application.controller;
 import com.ecommerce.application.dto.payment.SafePayCheckoutResponse;
 import com.ecommerce.application.dto.response.ApiResponse;
 import com.ecommerce.application.dto.response.PaymentResponse;
+import com.ecommerce.application.monitoring.EcommerceMetrics;
 import com.ecommerce.application.service.impl.PaymentService;
 import com.ecommerce.application.service.impl.SafePayService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/payments")
 @RequiredArgsConstructor
@@ -21,6 +25,9 @@ public class PaymentController {
     private final PaymentService paymentService;
     private final SafePayService safePayService;
     private final ObjectMapper objectMapper; // was missing — required by the webhook handler below
+
+    @Autowired(required = false)
+    private EcommerceMetrics ecommerceMetrics;
 
     @GetMapping("/order/{orderId}")
     @PreAuthorize("hasAnyRole('CUSTOMER', 'ADMIN')")
@@ -60,6 +67,10 @@ public class PaymentController {
 
         if (signature == null || timestamp == null
                 || !safePayService.verifyWebhookSignature(rawBody, timestamp, signature)) {
+            log.warn("Rejected SafePay webhook with missing or invalid signature");
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordSafePayWebhook("invalid_signature", "unknown");
+            }
             return ResponseEntity.status(401).body("Invalid or missing signature");
         }
 
@@ -74,9 +85,17 @@ public class PaymentController {
                 paymentService.verifySafePayPayment(trackerToken);
             }
 
+            log.info("Processed SafePay webhook: eventType={} tracker={}", eventType, trackerToken);
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordSafePayWebhook("verified", eventType);
+            }
             return ResponseEntity.ok("Webhook processed");
         } catch (Exception e) {
-            System.err.println("SafePay webhook error: " + e.getMessage());
+            log.error("SafePay webhook processing error: {}", e.getMessage(), e);
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordSafePayWebhook("error", "unknown");
+                ecommerceMetrics.recordExternalError("safepay");
+            }
             return ResponseEntity.status(500).body("Error processing webhook");
         }
     }

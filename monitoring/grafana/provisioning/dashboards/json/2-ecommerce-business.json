@@ -1,0 +1,117 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] } }, "overrides": [] },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "id": 1,
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [{ "expr": "sum(ecommerce_orders_created_total) or vector(0)", "refId": "A" }],
+      "title": "Total Orders Created",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "currencyPKR", "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }] } }, "overrides": [] },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "id": 2,
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [{ "expr": "sum(ecommerce_orders_revenue_pkr_total) or vector(0)", "refId": "A" }],
+      "title": "Cumulative Order Value (PKR)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 5 }, { "color": "red", "value": 15 }] }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "id": 3,
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [{ "expr": "sum(increase(ecommerce_rate_limit_exceeded_total[1h])) or vector(0)", "refId": "A" }],
+      "title": "Rate-Limited Auth Blocks (1h)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "id": 4,
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [{ "expr": "sum(increase(ecommerce_safepay_webhooks_total{outcome!=\"verified\"}[1h])) or vector(0)", "refId": "A" }],
+      "title": "Failed/Invalid SafePay Webhooks (1h)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "id": 5,
+      "targets": [
+        { "expr": "sum by (customer_type) (increase(ecommerce_orders_created_total[15m]))", "legendFormat": "Orders ({{customer_type}})", "refId": "A" },
+        { "expr": "sum(increase(ecommerce_orders_insufficient_stock_total[15m]))", "legendFormat": "Insufficient Stock Rejections", "refId": "B" }
+      ],
+      "title": "Order Creations vs. Out-of-Stock Rejections (15m windows)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "id": 6,
+      "targets": [
+        { "expr": "sum by (action, outcome) (increase(ecommerce_auth_events_total[15m]))", "legendFormat": "{{action}} ({{outcome}})", "refId": "A" },
+        { "expr": "sum by (action) (increase(ecommerce_rate_limit_exceeded_total[15m]))", "legendFormat": "429 Rate Limit ({{action}})", "refId": "B" }
+      ],
+      "title": "Authentication & Rate Limiting Security Events (15m windows)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "id": 7,
+      "targets": [
+        { "expr": "sum by (type, outcome) (increase(ecommerce_emails_total[15m]))", "legendFormat": "Email {{type}} ({{outcome}})", "refId": "A" },
+        { "expr": "sum by (integration) (increase(ecommerce_external_errors_total[15m]))", "legendFormat": "External Error ({{integration}})", "refId": "B" }
+      ],
+      "title": "Transactional Emails & External Integration Health",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "id": 8,
+      "targets": [
+        { "expr": "sum by (exception, status) (increase(ecommerce_exceptions_total[15m]))", "legendFormat": "{{exception}} (HTTP {{status}})", "refId": "A" }
+      ],
+      "title": "Application Exceptions by Type & HTTP Status",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "15s",
+  "schemaVersion": 39,
+  "tags": ["haus-of-hafsah", "ecommerce", "security"],
+  "templating": { "list": [] },
+  "time": { "from": "now-3h", "to": "now" },
+  "title": "2. Haus of Hafsah — E-Commerce & Security KPIs",
+  "uid": "hoh-business-kpis",
+  "version": 1
+}

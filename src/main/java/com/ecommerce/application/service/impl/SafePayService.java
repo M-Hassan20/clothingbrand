@@ -222,7 +222,7 @@ public class SafePayService {
 
             return hex.toString().equalsIgnoreCase(receivedSignature);
         } catch (Exception e) {
-            System.err.println("Webhook signature verification failed: " + e.getMessage());
+            log.error("Webhook signature verification failed: {}", e.getMessage(), e);
             return false;
         }
     }

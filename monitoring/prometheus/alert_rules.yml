@@ -1,0 +1,136 @@
+groups:
+  - name: hausofhafsah_application_alerts
+    interval: 15s
+    rules:
+      - alert: BackendServiceDown
+        expr: up{job="spring-boot-backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: backend
+        annotations:
+          summary: "Haus of Hafsah Backend is DOWN"
+          description: "Prometheus could not scrape Spring Boot backend (app:8081) for over 1 minute."
+
+      - alert: HighHttp5xxErrorRate
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{job="spring-boot-backend", status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_server_requests_seconds_count{job="spring-boot-backend"}[5m])), 0.001)
+          ) > 0.05
+          and sum(increase(http_server_requests_seconds_count{job="spring-boot-backend", status=~"5.."}[5m])) >= 3
+        for: 2m
+        labels:
+          severity: critical
+          component: backend
+        annotations:
+          summary: "High HTTP 5xx Error Rate (> 5%)"
+          description: "More than 5% of backend HTTP requests failed with 5xx responses over the last 5 minutes (current: {{ $value | humanizePercentage }})."
+
+      - alert: HighApiLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(http_server_requests_seconds_bucket{job="spring-boot-backend"}[5m]))
+          ) > 1.5
+        for: 5m
+        labels:
+          severity: warning
+          component: backend
+        annotations:
+          summary: "High API p95 Latency (> 1.5s)"
+          description: "The 95th percentile HTTP response latency has exceeded 1.5 seconds for 5 minutes (current: {{ $value | printf \"%.2f\" }}s)."
+
+      - alert: HighJvmHeapUsage
+        expr: |
+          (
+            sum(jvm_memory_used_bytes{job="spring-boot-backend", area="heap"})
+            /
+            clamp_min(sum(jvm_memory_max_bytes{job="spring-boot-backend", area="heap"} > 0), 1)
+          ) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          component: jvm
+        annotations:
+          summary: "High JVM Heap Memory Usage (> 85%)"
+          description: "Spring Boot JVM heap utilization is at {{ $value | humanizePercentage }}."
+
+      - alert: DatabaseConnectionPoolPending
+        expr: hikaricp_connections_pending{job="spring-boot-backend"} > 0
+        for: 2m
+        labels:
+          severity: critical
+          component: database
+        annotations:
+          summary: "PostgreSQL HikariCP Threads Waiting for Connections"
+          description: "{{ $value }} threads are blocked waiting for a PostgreSQL connection from HikariCP."
+
+      - alert: AuthRateLimitSpike
+        expr: sum(increase(ecommerce_rate_limit_exceeded_total[5m])) > 10
+        for: 1m
+        labels:
+          severity: warning
+          component: security
+        annotations:
+          summary: "Spike in Auth Rate-Limited Requests (HTTP 429)"
+          description: "{{ $value | printf \"%.0f\" }} authentication requests were blocked by the Redis rate limiter in the last 5 minutes (possible brute-force/credential stuffing)."
+
+      - alert: SafePayInvalidWebhookSignatures
+        expr: sum(increase(ecommerce_safepay_webhooks_total{outcome="invalid_signature"}[5m])) > 3
+        for: 1m
+        labels:
+          severity: warning
+          component: payments
+        annotations:
+          summary: "Multiple Invalid SafePay Webhook Signatures Detected"
+          description: "{{ $value | printf \"%.0f\" }} webhook calls failed HMAC-SHA256 verification in the last 5 minutes."
+
+      - alert: TransactionalEmailFailures
+        expr: sum(increase(ecommerce_emails_total{outcome="failed"}[5m])) > 3
+        for: 1m
+        labels:
+          severity: warning
+          component: email
+        annotations:
+          summary: "Transactional SMTP Emails Failing"
+          description: "{{ $value | printf \"%.0f\" }} transactional emails failed to send in the last 5 minutes."
+
+  - name: hausofhafsah_infrastructure_alerts
+    interval: 15s
+    rules:
+      - alert: RedisCacheDown
+        expr: redis_up == 0 or up{job="redis"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: redis
+        annotations:
+          summary: "Redis Cache & Rate-Limiter Instance is DOWN"
+          description: "Redis is unreachable; cart caching and auth rate limiting are degraded."
+
+      - alert: HostHighCpuUsage
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 5m
+        labels:
+          severity: warning
+          component: infrastructure
+        annotations:
+          summary: "Host VM High CPU Usage (> 85%)"
+          description: "Host CPU utilization has stayed above 85% for 5 minutes (current: {{ $value | printf \"%.1f\" }}%)."
+
+      - alert: HostLowDiskSpace
+        expr: |
+          (
+            node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"}
+            /
+            clamp_min(node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}, 1)
+          ) < 0.15
+        for: 5m
+        labels:
+          severity: warning
+          component: infrastructure
+        annotations:
+          summary: "Host VM Low Disk Space (< 15% Free)"
+          description: "Available disk space on {{ $labels.mountpoint }} is below 15% (current free: {{ $value | humanizePercentage }})."

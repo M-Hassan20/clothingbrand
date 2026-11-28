@@ -1,0 +1,22 @@
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: "__SMTP_HOST__:__SMTP_PORT__"
+  smtp_from: "__SMTP_FROM__"
+  smtp_auth_username: "__SMTP_USERNAME__"
+  smtp_auth_password: "__SMTP_PASSWORD__"
+  smtp_require_tls: __SMTP_REQUIRE_TLS__
+
+route:
+  group_by: ["alertname", "component"]
+  group_wait: 15s
+  group_interval: 2m
+  repeat_interval: 2h
+  receiver: "devops-email"
+
+receivers:
+  - name: "devops-email"
+    email_configs:
+      - to: "__ALERT_EMAIL_TO__"
+        send_resolved: true
+        headers:
+          Subject: "[HausOfHafsah {{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})"

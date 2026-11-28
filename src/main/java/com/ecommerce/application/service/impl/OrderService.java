@@ -16,9 +16,11 @@ import com.ecommerce.application.repository.OrderItemRepository;
 import com.ecommerce.application.repository.OrderRepository;
 import com.ecommerce.application.enums.PaymentStatus;
 import com.ecommerce.application.repository.PaymentRepository;
+import com.ecommerce.application.monitoring.EcommerceMetrics;
 import com.ecommerce.application.security.JwtUtil;
 import com.ecommerce.application.repository.ProductVariantRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -49,6 +51,9 @@ public class OrderService {
     private final EmailService emailService;
     private final InvoiceService invoiceService;
     private final JwtUtil jwtUtil;
+
+    @Autowired(required = false)
+    private EcommerceMetrics ecommerceMetrics;
 
     public OrderResponse getOrderById(Long id) {
         return enrichOrderResponse(orderMapper.toResponse(orderRepository.findById(id)
@@ -159,6 +164,11 @@ public class OrderService {
                     itemRequest.getProductVariantId());
 
             if (variant.getStockQuantity() < itemRequest.getQuantity()) {
+                log.warn("Insufficient stock for product='{}' variantId={} requested={} available={}",
+                        variant.getProduct().getName(), variant.getId(), itemRequest.getQuantity(), variant.getStockQuantity());
+                if (ecommerceMetrics != null) {
+                    ecommerceMetrics.recordInsufficientStock();
+                }
                 throw new RuntimeException(
                         "Insufficient stock for product: " + variant.getProduct().getName());
             }
@@ -212,6 +222,12 @@ public class OrderService {
         }
 
         order = orderRepository.save(order);
+        String customerType = Boolean.TRUE.equals(user.getIsGuest()) ? "guest" : "registered";
+        log.info("Order created: orderId={} userId={} customerType={} totalAmount={} itemCount={}",
+                order.getId(), userId, customerType, order.getTotalAmount(), orderItems.size());
+        if (ecommerceMetrics != null) {
+            ecommerceMetrics.recordOrderCreated(customerType, order.getTotalAmount());
+        }
 
         emailService.sendOrderConfirmationEmail(user.getEmail(), user.getFullName(), order.getId(), order.getTotalAmount().toString());
 
@@ -235,11 +251,17 @@ public class OrderService {
         // Prevent status regression to PENDING if order is already PROCESSING, CONFIRMED, SHIPPED, or DELIVERED
         if ((oldStatus == OrderStatus.PROCESSING || oldStatus == OrderStatus.CONFIRMED || oldStatus == OrderStatus.SHIPPED || oldStatus == OrderStatus.DELIVERED)
                 && newStatus == OrderStatus.PENDING) {
-            System.out.println("Ignoring status regression from " + oldStatus + " to " + newStatus + " for order ID: " + orderId);
+            log.warn("Ignoring status regression from {} to {} for orderId={}", oldStatus, newStatus, orderId);
             return enrichOrderResponse(orderMapper.toResponse(order));
         }
 
         order.setStatus(newStatus);
+        log.info("Order status updated: orderId={} from={} to={}", orderId, oldStatus, newStatus);
+        if (ecommerceMetrics != null) {
+            ecommerceMetrics.recordOrderStatusTransition(
+                    oldStatus != null ? oldStatus.name() : "UNKNOWN",
+                    newStatus != null ? newStatus.name() : "UNKNOWN");
+        }
 
         // If order is cancelled, restore stock
         if (newStatus == OrderStatus.CANCELLED && oldStatus != OrderStatus.CANCELLED) {
@@ -255,7 +277,10 @@ public class OrderService {
             try {
                 invoiceService.generateAndEmailInvoice(orderId);
             } catch (Exception e) {
-                System.err.println("Failed to generate invoice: " + e.getMessage());
+                log.error("Failed to generate invoice for orderId={}: {}", orderId, e.getMessage(), e);
+                if (ecommerceMetrics != null) {
+                    ecommerceMetrics.recordExternalError("invoice");
+                }
             }
         }
 
@@ -396,6 +421,11 @@ public class OrderService {
             }
         }
         Order saved = orderRepository.save(order);
+        log.info("Return requested for orderId={} resolution={} reason={}",
+                saved.getId(), saved.getReturnResolution(), saved.getReturnReason());
+        if (ecommerceMetrics != null) {
+            ecommerceMetrics.recordReturnRequested(saved.getReturnResolution());
+        }
         emailService.sendAdminReturnRequestNotification(
                 saved.getId(),
                 saved.getUser() != null ? saved.getUser().getEmail() : "Guest Customer",
@@ -435,6 +465,7 @@ public class OrderService {
         String formattedStatus = returnStatus != null ? returnStatus.toUpperCase() : "COMPLETED";
         order.setReturnStatus(formattedStatus);
         Order saved = orderRepository.save(order);
+        log.info("Return status updated for orderId={} status={}", saved.getId(), formattedStatus);
 
         Long replacementOrderId = null;
 

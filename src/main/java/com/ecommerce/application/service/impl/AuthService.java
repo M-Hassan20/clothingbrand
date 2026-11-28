@@ -11,11 +11,14 @@ import com.ecommerce.application.entity.PasswordResetOtp;
 import com.ecommerce.application.repository.PasswordResetOtpRepository;
 import com.ecommerce.application.dto.request.ResetPasswordRequest;
 import com.ecommerce.application.dto.request.ForgotPasswordRequest;
+import com.ecommerce.application.monitoring.EcommerceMetrics;
 import com.ecommerce.application.security.JwtUtil;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseToken;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -23,8 +26,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-
-
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -35,6 +37,9 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final EmailService emailService;
     private final PasswordResetOtpRepository passwordResetOtpRepository;
+
+    @Autowired(required = false)
+    private EcommerceMetrics ecommerceMetrics;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -65,6 +70,10 @@ public class AuthService {
         }
 
         emailService.sendWelcomeEmail(savedUser.getEmail(), savedUser.getFullName());
+        log.info("User registered successfully: userId={}", savedUser.getId());
+        if (ecommerceMetrics != null) {
+            ecommerceMetrics.recordAuthEvent("register", "success");
+        }
         // Generate JWT token
         String token = jwtUtil.generateToken(
                 savedUser.getEmail(),
@@ -82,14 +91,27 @@ public class AuthService {
     }
 
     public AuthResponse login(LoginRequest request) {
-        // Authenticate user
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
-        );
+        try {
+            // Authenticate user
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+            );
+        } catch (RuntimeException ex) {
+            log.warn("Failed login attempt for email={}", request.getEmail());
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordAuthEvent("login", "failure");
+            }
+            throw ex;
+        }
 
         // Get user details
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new RuntimeException("User not found"));
+
+        log.info("User logged in successfully: userId={} role={}", user.getId(), user.getRole());
+        if (ecommerceMetrics != null) {
+            ecommerceMetrics.recordAuthEvent("login", "success");
+        }
 
         // Generate JWT token
         String token = jwtUtil.generateToken(

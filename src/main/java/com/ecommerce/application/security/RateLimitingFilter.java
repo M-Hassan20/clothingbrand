@@ -1,21 +1,28 @@
 package com.ecommerce.application.security;
 
+import com.ecommerce.application.monitoring.EcommerceMetrics;
 import com.ecommerce.application.service.impl.RateLimiterService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class RateLimitingFilter extends OncePerRequestFilter {
 
     private final RateLimiterService rateLimiterService;
+
+    @Autowired(required = false)
+    private EcommerceMetrics ecommerceMetrics;
 
     // Login Limits: 5 attempts per 15 minutes (900 seconds)
     private static final int LOGIN_MAX_ATTEMPTS = 5;
@@ -73,6 +80,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
         if (!rateLimiterService.isAllowed(rateLimitKey, maxAttempts, windowSeconds)) {
             long retryAfter = rateLimiterService.getSecondsUntilReset(rateLimitKey);
+
+            log.warn("Rate limit exceeded for action={} clientIp={} retryAfterSeconds={}", action, clientIp, retryAfter);
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordRateLimitExceeded(action);
+            }
 
             response.setStatus(429); // HTTP 429 Too Many Requests
             response.setContentType("application/json");

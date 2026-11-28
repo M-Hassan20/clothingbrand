@@ -1,0 +1,73 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": { "type": "loki", "uid": "loki" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "targets": [
+        { "expr": "sum by (level) (count_over_time({service=\"backend\"}[1m]))", "legendFormat": "{{level}}", "refId": "A" }
+      ],
+      "title": "Backend Log Volume by Severity (per minute)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "loki" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 0 },
+      "id": 2,
+      "targets": [
+        { "expr": "sum by (httpStatus) (count_over_time({service=\"backend\", httpStatus=~\"4..|5..\"}[5m]))", "legendFormat": "HTTP {{httpStatus}}", "refId": "A" }
+      ],
+      "title": "HTTP 4xx & 5xx Error Log Frequency (5m windows)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 7 },
+      "id": 3,
+      "options": { "dedupStrategy": "none", "enableLogDetails": true, "prettifyLogMessage": true, "showCommonLabels": false, "showLabels": true, "showTime": true, "sortOrder": "Descending", "wrapLogMessage": true },
+      "targets": [
+        { "expr": "{service=\"backend\", level=\"ERROR\"}", "refId": "A" }
+      ],
+      "title": "Backend ERROR Logs & Stack Traces",
+      "type": "logs"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 7 },
+      "id": 4,
+      "options": { "dedupStrategy": "none", "enableLogDetails": true, "prettifyLogMessage": true, "showCommonLabels": false, "showLabels": true, "showTime": true, "sortOrder": "Descending", "wrapLogMessage": true },
+      "targets": [
+        { "expr": "{service=\"backend\"} |= \"Rate limit exceeded\" or {service=\"backend\", httpStatus=~\"401|403|429\"}", "refId": "A" }
+      ],
+      "title": "Security & Rate-Limit Audit Log Stream (401 / 403 / 429)",
+      "type": "logs"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 15 },
+      "id": 5,
+      "options": { "dedupStrategy": "none", "enableLogDetails": true, "prettifyLogMessage": true, "showCommonLabels": false, "showLabels": true, "showTime": true, "sortOrder": "Descending", "wrapLogMessage": true },
+      "targets": [
+        { "expr": "{service=~\"backend|nginx|redis\"}", "refId": "A" }
+      ],
+      "title": "Centralized Live Container Log Explorer (Backend + Nginx + Redis)",
+      "type": "logs"
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": ["haus-of-hafsah", "loki", "log-analytics"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "title": "3. Haus of Hafsah — Centralized Logs & Log Analytics",
+  "uid": "hoh-logs-analytics",
+  "version": 1
+}

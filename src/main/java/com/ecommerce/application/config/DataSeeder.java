@@ -3,6 +3,7 @@ package com.ecommerce.application.config;
 import com.ecommerce.application.entity.User;
 import com.ecommerce.application.enums.Role;
 import com.ecommerce.application.repository.UserRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -10,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Component
 public class DataSeeder implements CommandLineRunner {
 
@@ -25,12 +27,12 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) throws Exception {
-        System.out.println("Running production database initialization...");
+        log.info("Running database initialization check...");
 
         // 1. Seed Default Admin User if not exists
         try {
             if (userRepository.count() == 0) {
-                System.out.println("Seeding default admin user...");
+                log.info("Seeding default admin user...");
                 User admin = User.builder()
                         .email("hausofhafsa@gmail.com")
                         .password(passwordEncoder.encode("Hafsa123"))
@@ -39,10 +41,10 @@ public class DataSeeder implements CommandLineRunner {
                         .isGuest(false)
                         .build();
                 userRepository.save(admin);
-                System.out.println("Default admin user created: hausofhafsa@gmail.com / Hafsa123");
+                log.info("Default admin user seeded: hausofhafsa@gmail.com");
             }
         } catch (Exception e) {
-            System.err.println("Could not seed default admin user: " + e.getMessage());
+            log.error("Could not seed default admin user: {}", e.getMessage(), e);
         }
 
         // 2. Clean up any leftover mock data or stale page_configs from previous builds

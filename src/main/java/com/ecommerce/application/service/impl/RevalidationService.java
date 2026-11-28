@@ -1,6 +1,9 @@
 package com.ecommerce.application.service.impl;
 
+import com.ecommerce.application.monitoring.EcommerceMetrics;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.annotation.Async;
@@ -10,11 +13,15 @@ import org.springframework.web.client.RestTemplate;
 import java.util.Arrays;
 import java.util.Map;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RevalidationService {
 
     private final RestTemplate restTemplate = new RestTemplate();
+
+    @Autowired(required = false)
+    private EcommerceMetrics ecommerceMetrics;
 
     @Value("${storefront.revalidate.url}")
     private String revalidateUrl;
@@ -38,10 +45,13 @@ public class RevalidationService {
             );
             
             restTemplate.postForEntity(revalidateUrl, body, String.class);
-            System.out.println("Storefront cache revalidated for tags: " + Arrays.toString(tags));
+            log.info("Storefront cache revalidated for tags={}", Arrays.toString(tags));
         } catch (Exception e) {
             // Log and swallow - must never block main thread actions
-            System.err.println("Storefront revalidation failed: " + e.getMessage());
+            log.warn("Storefront revalidation failed for tags={}: {}", Arrays.toString(tags), e.getMessage());
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordExternalError("revalidation");
+            }
         }
     }
 }

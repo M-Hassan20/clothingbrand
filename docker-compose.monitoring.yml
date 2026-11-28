@@ -1,0 +1,225 @@
+services:
+  # =====================================================================
+  # Public Reverse Proxy (Nginx)
+  # =====================================================================
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: hoh-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./monitoring/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    labels:
+      monitoring.logs: "true"
+      service: "nginx"
+    networks:
+      - hoh-network
+
+  # =====================================================================
+  # Application Tier: Spring Boot Backend + Redis
+  # =====================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: clothing_redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    labels:
+      monitoring.logs: "true"
+      service: "redis"
+    networks:
+      - hoh-network
+
+  app:
+    build: .
+    container_name: clothing-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      SPRING_REDIS_HOST: redis
+      SPRING_REDIS_PORT: 6379
+      MANAGEMENT_SERVER_PORT: 8081
+      LOG_STRUCTURED_FORMAT: logstash
+      JPA_SHOW_SQL: "false"
+      APP_ENV: ${APP_ENV:-production}
+    ports:
+      - "${APP_BIND_IP:-127.0.0.1}:8080:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 45s
+    labels:
+      monitoring.logs: "true"
+      service: "backend"
+    networks:
+      - hoh-network
+
+  # =====================================================================
+  # Metrics Exporters: Redis, Host (Node), Containers (cAdvisor)
+  # =====================================================================
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.66.0
+    container_name: hoh-redis-exporter
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: "redis://redis:6379"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - hoh-network
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: hoh-node-exporter
+    restart: unless-stopped
+    networks:
+      - hoh-network
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: hoh-cadvisor
+    profiles: ["linux"]
+    restart: unless-stopped
+    privileged: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks:
+      - hoh-network
+
+  # =====================================================================
+  # Metrics & Alerting: Prometheus + Alertmanager (Email SMTP)
+  # =====================================================================
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: hoh-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+    ports:
+      - "${PROMETHEUS_BIND_IP:-127.0.0.1}:9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - alertmanager
+    networks:
+      - hoh-network
+
+  alertmanager-init:
+    image: alpine:3.20
+    container_name: hoh-alertmanager-init
+    env_file:
+      - .env
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml.tmpl:/templates/alertmanager.yml.tmpl:ro
+      - ./monitoring/alertmanager/render-config.sh:/render-config.sh:ro
+      - alertmanager_config:/etc/alertmanager
+    entrypoint: ["/bin/sh", "-c", "tr -d '\\r' < /render-config.sh | /bin/sh"]
+    networks:
+      - hoh-network
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: hoh-alertmanager
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    ports:
+      - "${ALERTMANAGER_BIND_IP:-127.0.0.1}:9093:9093"
+    volumes:
+      - alertmanager_config:/etc/alertmanager:ro
+      - alertmanager_data:/alertmanager
+    depends_on:
+      alertmanager-init:
+        condition: service_completed_successfully
+    networks:
+      - hoh-network
+
+  # =====================================================================
+  # Centralized Logging: Loki + Promtail
+  # =====================================================================
+  loki:
+    image: grafana/loki:3.2.1
+    container_name: hoh-loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/loki-config.yml
+    ports:
+      - "${LOKI_BIND_IP:-127.0.0.1}:3100:3100"
+    volumes:
+      - ./monitoring/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki_data:/loki
+    networks:
+      - hoh-network
+
+  promtail:
+    image: grafana/promtail:3.2.1
+    container_name: hoh-promtail
+    restart: unless-stopped
+    command: -config.file=/etc/promtail/promtail-config.yml
+    volumes:
+      - ./monitoring/promtail/promtail-config.yml:/etc/promtail/promtail-config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+    networks:
+      - hoh-network
+
+  # =====================================================================
+  # Visualization & Unified Analytics: Grafana
+  # =====================================================================
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: hoh-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-HausAdmin2026!}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
+    ports:
+      - "${GRAFANA_BIND_IP:-0.0.0.0}:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+    networks:
+      - hoh-network
+
+networks:
+  hoh-network:
+    driver: bridge
+
+volumes:
+  redis_data:
+  prometheus_data:
+  alertmanager_config:
+  alertmanager_data:
+  loki_data:
+  grafana_data:

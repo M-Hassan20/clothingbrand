@@ -20,6 +20,7 @@ import com.itextpdf.layout.properties.HorizontalAlignment;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -29,6 +30,7 @@ import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InvoiceService {
@@ -79,7 +81,7 @@ public class InvoiceService {
 
         // TODO: Implement email with attachment
         // For now, just log
-        System.out.println("Invoice generated for order #" + orderId);
+        log.info("Invoice generated for orderId={}", orderId);
     }
 
     /**

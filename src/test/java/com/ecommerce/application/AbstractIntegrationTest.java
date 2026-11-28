@@ -103,5 +103,8 @@ public abstract class AbstractIntegrationTest {
 
         // Disable docker-compose development support in tests to avoid starting another container
         registry.add("spring.docker.compose.enabled", () -> "false");
+        registry.add("management.server.port", () -> "0");
+        registry.add("management.health.redis.enabled", () -> "false");
+        registry.add("logging.structured.format.console", () -> "");
     }
 }

@@ -1,8 +1,11 @@
 package com.ecommerce.application.service.impl;
 
+import com.ecommerce.application.monitoring.EcommerceMetrics;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -14,12 +17,16 @@ import org.thymeleaf.spring6.SpringTemplateEngine;
 
 import java.util.Map;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmailService {
 
     private final JavaMailSender mailSender;
     private final SpringTemplateEngine templateEngine;
+
+    @Autowired(required = false)
+    private EcommerceMetrics ecommerceMetrics;
 
     @Value("${app.email.from}")
     private String fromEmail;
@@ -43,9 +50,15 @@ public class EmailService {
             message.setText(text);
 
             mailSender.send(message);
-            System.out.println("Email sent successfully to: " + to);
+            log.info("Simple email sent successfully to={}", to);
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordEmailEvent("simple", "sent");
+            }
         } catch (Exception e) {
-            System.err.println("Failed to send email: " + e.getMessage());
+            log.error("Failed to send simple email to={}: {}", to, e.getMessage(), e);
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordEmailEvent("simple", "failed");
+            }
             throw new RuntimeException("Failed to send email", e);
         }
     }
@@ -79,16 +92,25 @@ public class EmailService {
                     helper.addInline("logoHeader", logoResource, "image/png");
                 }
             } catch (Exception ex) {
-                System.err.println("Could not attach inline logo resource: " + ex.getMessage());
+                log.warn("Could not attach inline logo resource: {}", ex.getMessage());
             }
 
             mailSender.send(message);
-            System.out.println("Template email sent successfully to: " + to);
+            log.info("Template email '{}' sent successfully to={}", templateName, to);
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordEmailEvent("template", "sent");
+            }
         } catch (MessagingException e) {
-            System.err.println("Failed to send template email: " + e.getMessage());
+            log.error("Failed to send template email '{}' to={}: {}", templateName, to, e.getMessage(), e);
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordEmailEvent("template", "failed");
+            }
             throw new RuntimeException("Failed to send template email", e);
         } catch (Exception e) {
-            System.err.println("Unexpected error sending email: " + e.getMessage());
+            log.error("Unexpected error sending template email '{}' to={}: {}", templateName, to, e.getMessage(), e);
+            if (ecommerceMetrics != null) {
+                ecommerceMetrics.recordEmailEvent("template", "failed");
+            }
             throw new RuntimeException("Failed to send email", e);
         }
     }
