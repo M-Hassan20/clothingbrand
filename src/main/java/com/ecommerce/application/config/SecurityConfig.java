@@ -135,7 +135,10 @@ public class SecurityConfig {
                 "https://*.hausofhafsah.com",
                 "https://hausofhafsah.com",
                 "https://*.vercel.app",
-                "https://*.onrender.com"
+                "https://*.onrender.com",
+                "https://*.amplifyapp.com",
+                "http://*.s3-website*",
+                "https://*.cloudfront.net"
         ));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Cache-Control", "Accept", "accept"));
