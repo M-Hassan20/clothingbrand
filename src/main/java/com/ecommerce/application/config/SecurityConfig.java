@@ -137,6 +137,7 @@ public class SecurityConfig {
                 "https://*.vercel.app",
                 "https://*.onrender.com",
                 "https://*.amplifyapp.com",
+                "https://*.amplify.app",
                 "http://*.s3-website*",
                 "https://*.cloudfront.net"
         ));
