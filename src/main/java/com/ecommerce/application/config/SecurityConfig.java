@@ -139,7 +139,8 @@ public class SecurityConfig {
                 "https://*.amplifyapp.com",
                 "https://*.amplify.app",
                 "http://*.s3-website*",
-                "https://*.cloudfront.net"
+                "https://*.cloudfront.net",
+                "https://*.amazonaws.com"
         ));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Cache-Control", "Accept", "accept"));
